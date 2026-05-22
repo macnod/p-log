@@ -24,25 +24,7 @@ jobs:
           sbcl-version: 2.5.10
           roswell-version: 23.10.14.114
 
-      - name: Cache dependencies
-        uses: actions/cache@v5
-        id: depcache
-        with:
-          path: |
-            ~/.roswell/local-projects
-            ~/.cache/common-lisp/sbcl-2.5.10.roswell-linux-x64/home/runner/.roswell
-          key: dependencies-${{ runner.os }}-${{ hashFiles('~/.roswell/local-projects/**', '~/.cache/common-lisp/sbcl-2.5.10.roswell-linux-x64/home/runner/.roswell/**') }}
-          restore-keys: |
-            dependencies-${{ runner.os }}-
-
-      - name: Cache hit for dependencies
-        if: steps.depcache.outputs.cache-hit == 'true'
-        shell: bash
-        run: echo "✅ Cache hit for dependencies"
-
       - name: Install dependencies
-        if: steps.depcache.outputs.cache-hit != 'true' || github.event.inputs.disable-cache == 'true'
-        shell: bash
         run: make install-dependencies
 
       - name: Test
