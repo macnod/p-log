@@ -276,41 +276,49 @@ PLIST should not include :timestamp or :severity, because those are added by
 this function. However, PLIST must include the :in key, with a lower-case string
 naming the function that calls P-LOG. The information in PLIST is added as the
 value of a :message key."
-  (loop
-    with sev = (getf *log-severity-map* severity)
-    with sev-msg = (or sev (getf *log-severity-map* :error))
-    with sev-err = (unless sev '(:in "plog" :status "invalid severity value"
-                                  :severity severity))
-    with bad = (unless (plistp plist)
-                 `(:in "plog" :status "bad plist"
-                    :plist ,(princ-to-string plist)))
-    with clean-plist = (unless bad (clean-plist plist))
-    with plist-err = (unless (or bad
-                               (equal (plist-keys plist)
-                                 (plist-keys clean-plist)))
-                             `(:in "plog" :status "reserved keys ignored"
-                                :keys ,(set-difference (plist-keys plist)
-                                         (plist-keys clean-plist))))
-    with in-err = (unless (or bad (member :in (plist-keys clean-plist)))
-                    (setf clean-plist (append '(:in "(missing)") clean-plist))
-                    `(:in "plog" :status "missing :in key"
-                       :keys ,(plist-keys plist)))
-    for log in *logs*
-    for sev-log = (getf log :severity-threshold)
-    for stream = (getf log :stream)
-    for format = (getf log :format)
-    for log-entry = (when (and (not bad) (>= sev-msg sev-log))
-                      (format-log-entry format severity clean-plist))
-    for plist-err-entry = (when plist-err
-                            (format-log-entry format :error plist-err))
-    for in-err-entry = (when in-err (format-log-entry format :error in-err))
-    for bad-entry = (when bad (format-log-entry format :error bad))
-    when log-entry do (format stream log-entry)
-    when plist-err-entry do (format stream plist-err-entry)
-    when in-err-entry do (format stream in-err-entry)
-    when bad-entry do (format stream bad-entry)
-    do (force-output stream)
-    counting log-entry))
+  (handler-case
+    (loop
+      with sev = (getf *log-severity-map* severity)
+      with sev-msg = (or sev (getf *log-severity-map* :error))
+      with sev-err = (unless sev '(:in "plog" :status "invalid severity value"
+                                    :severity severity))
+      with bad = (unless (plistp plist)
+                   `(:in "plog" :status "bad plist"
+                      :plist ,(princ-to-string plist)))
+      with clean-plist = (unless bad (clean-plist plist))
+      with plist-err = (unless (or bad
+                                 (equal (plist-keys plist)
+                                   (plist-keys clean-plist)))
+                         `(:in "plog" :status "reserved keys ignored"
+                            :keys ,(set-difference (plist-keys plist)
+                                     (plist-keys clean-plist))))
+      with in-err = (unless (or bad (member :in (plist-keys clean-plist)))
+                      (setf clean-plist (append '(:in "(missing)") clean-plist))
+                      `(:in "plog" :status "missing :in key"
+                         :keys ,(plist-keys plist)))
+      for log in *logs*
+      for sev-log = (getf log :severity-threshold)
+      for stream = (getf log :stream)
+      for format = (getf log :format)
+      for log-entry = (when (and (not bad) (>= sev-msg sev-log))
+                        (format-log-entry format severity clean-plist))
+      for plist-err-entry = (when plist-err
+                              (format-log-entry format :error plist-err))
+      for in-err-entry = (when in-err (format-log-entry format :error in-err))
+      for bad-entry = (when bad (format-log-entry format :error bad))
+      when log-entry do (format stream log-entry)
+      when plist-err-entry do (format stream plist-err-entry)
+      when in-err-entry do (format stream in-err-entry)
+      when bad-entry do (format stream bad-entry)
+      do (force-output stream)
+      counting log-entry)
+    (error (e)
+      (with-open-file (s "/tmp/p-log-error.txt"
+                        :direction :output
+                        :if-exists :append
+                        :if-does-not-exist :create)
+        (write-line (princ-to-string e) s)
+        (write-line (princ-to-string e))))))
 
 (defun pdebug (&rest plist) (plog :debug plist))
 (defun pinfo (&rest plist) (plog :info plist))
