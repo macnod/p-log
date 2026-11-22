@@ -153,6 +153,56 @@
         (is (= (close-log-streams) 3) "Closed three streams")
         (is (not (list-log-streams)) "No streams listed after close")))))
 
+(test test-tilde-values-plain-sink
+  ;; plog writes entries with write-string (not format), so a
+  ;; value containing FORMAT directives is written verbatim: two
+  ;; tildes stay two, ~% adds no line break. All three write
+  ;; paths are covered — the normal entry, the reserved-key
+  ;; error entry, and the missing-:in error entry — each with
+  ;; its own tilde-bearing value.
+  (with-clean-logs
+    (let ((out (make-string-output-stream)))
+      (make-log-stream "tilde-plain" out
+        :log-format :plain
+        :severity-threshold :debug)
+      ;; normal entry
+      (is (= (pinfo :in "f" :msg "a~ab ~% ~~c ~{~}d") 1))
+      ;; reserved-key call (plist carrying :severity): one normal
+      ;; entry survives with its tilde-bearing value, plus the
+      ;; reserved-keys error entry (its :keys carry no values)
+      (is (= (pinfo :in "f" :severity "x" :note "r~%rx") 1))
+      ;; missing :in key
+      (is (= (pinfo :msg "m~%mx") 1))
+      ;; bad plist: returns 0, writes only the error entry, whose
+      ;; printed representation carries the tilde-bearing element
+      (is (= (plog :info '(1 2 "e~%ex")) 0))
+      (let ((s (get-output-stream-string out)))
+        (is (search "a~ab ~% ~~c ~{~}d" s))
+        (is (search "r~%rx" s))
+        (is (search "m~%mx" s))
+        (is (search "e~%ex" s))
+        (is (not (search "a ab" s))
+          "the tilde run must not be consumed by format")
+        ;; ~% wrote no newline: the fragment after it is on the
+        ;; same line as the fragment before it
+        (is (search "~~c" s))))))
+
+(test test-tilde-values-jsonl-sink
+  (with-clean-logs
+    (let ((out (make-string-output-stream)))
+      (make-log-stream "tilde-jsonl" out
+        :log-format :jsonl
+        :severity-threshold :debug)
+      (is (= (pinfo :in "f" :msg "a~ab ~~c") 1))
+      (is (= (pinfo :in "f" :severity "x" :note "r~%rx") 1))
+      (is (= (pinfo :msg "m~%mx") 1))
+      (is (= (plog :info '(1 2 "e~%ex")) 0))
+      (let ((s (get-output-stream-string out)))
+        (is (search "a~ab ~~c" s))
+        (is (search "r~%rx" s))
+        (is (search "m~%mx" s))
+        (is (search "e~%ex" s))))))
+
 ;;; Run tests
 (unless (run-all-tests)
   (sb-ext:quit :unix-status 1))
