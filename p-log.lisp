@@ -213,9 +213,9 @@ returns the number of streams that were closed."
   (loop for k in plist by #'cddr
     for v-raw in (cdr plist) by #'cddr
     for v = (cond
-              ((and v-raw (listp v-raw) (plistp v-raw))
+              ((and v-raw (plistp v-raw))
                 (cons :map (clean-plist-values v-raw)))
-              ((and v-raw (listp v-raw))
+              ((and v-raw (proper-list-p v-raw))
                 (cons :array (clean-list-values v-raw)))
               (t (princ-to-string v-raw)))
     appending (list k v) into clean-plist
@@ -253,9 +253,19 @@ returns the number of streams that were closed."
 (defun plist-keys (plist)
   (sort (loop for k in plist by #'cddr collect k) #'string<))
 
+(defun proper-list-p (list)
+  (and (listp list)
+       (null (cdr (last list)))))
+
 (defun plistp (list)
-  (and (evenp (length list))
+  (and (proper-list-p list)
+       (evenp (length list))
        (loop for key in list by #'cddr always (keywordp key))))
+
+(defun fallback-error-log-path ()
+  (format nil "/tmp/p-log-error-~a.txt"
+    #+(and sbcl unix) (sb-unix:unix-getuid)
+    #-(and sbcl unix) (or (uiop:getenv "USER") "unknown")))
 
 (defun format-log-entry (format severity plist)
   (case format
@@ -313,12 +323,16 @@ value of a :message key."
       do (force-output stream)
       counting log-entry)
     (error (e)
-      (with-open-file (s "/tmp/p-log-error.txt"
-                        :direction :output
-                        :if-exists :append
-                        :if-does-not-exist :create)
-        (write-line (princ-to-string e) s)
-        (write-line (princ-to-string e))))))
+      (let ((msg (princ-to-string e)))
+        (ignore-errors
+          (with-open-file (s (fallback-error-log-path)
+                            :direction :output
+                            :if-exists :append
+                            :if-does-not-exist :create)
+            (write-line msg s)))
+        (ignore-errors
+          (write-line msg *error-output*))
+        0))))
 
 (defun pdebug (&rest plist) (plog :debug plist))
 (defun pinfo (&rest plist) (plog :info plist))

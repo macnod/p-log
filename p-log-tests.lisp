@@ -203,6 +203,51 @@
         (is (search "m~%mx" s))
         (is (search "e~%ex" s))))))
 
+(test test-dotted-list-values
+  (with-clean-logs
+    (let ((jout (make-string-output-stream))
+          (pout (make-string-output-stream))
+          (dotted (cons '((:type :comments :via :post)) 'tail))
+          (pair (cons :a :b)))
+      (make-log-stream "dotted-jsonl" jout
+        :log-format :jsonl
+        :severity-threshold :debug)
+      (make-log-stream "dotted-plain" pout
+        :log-format :plain
+        :severity-threshold :debug)
+      (is (= (perror :in "test" :children dotted :pair pair) 2))
+      (let ((js (get-output-stream-string jout))
+            (ps (get-output-stream-string pout)))
+        (is (search "TAIL" js))
+        (is (search "TAIL" ps))
+        (is (search "(A . B)" js))
+        (is (search "(A . B)" ps))))))
+
+(test test-plog-improper-top-level-plist
+  (with-clean-logs
+    (let ((out (make-string-output-stream)))
+      (make-log-stream "s" out :log-format :jsonl)
+      (is (= (plog :info '(:a . :b)) 0))
+      (is (= (plog :info :not-a-list) 0))
+      (let ((s (get-output-stream-string out)))
+        (is (search "bad plist" s))
+        (is (search "NOT-A-LIST" s))))))
+
+(test test-plog-fallback-uses-per-user-path-and-never-signals
+  (with-clean-logs
+    (let* ((path (p-log::fallback-error-log-path))
+           (existed (probe-file path))
+           (closed (make-string-output-stream)))
+      (close closed)
+      (unwind-protect
+          (progn
+            (make-log-stream "closed" closed :log-format :plain)
+            (is (= (pinfo :in "test" :msg "boom") 0))
+            (is (not (string= path "/tmp/p-log-error.txt")))
+            (is-true (probe-file path)))
+        (when (and (not existed) (probe-file path))
+          (delete-file path))))))
+
 ;;; Run tests
 (unless (run-all-tests)
   (sb-ext:quit :unix-status 1))
